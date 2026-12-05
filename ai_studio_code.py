@@ -247,11 +247,10 @@ html_studio = """
     var prevTs = 0;
 
     try {
-      var topUrl = new URL(window.parent.location.href);
-      topUrl.searchParams.set("sala", ROOM);
-      inviteInput.value = topUrl.toString();
+      var cleanOrigin = window.location.origin;
+      inviteInput.value = cleanOrigin + "/?sala=" + ROOM;
     } catch (e) {
-      inviteInput.value = window.location.origin + "/?sala=" + ROOM;
+      inviteInput.value = "?sala=" + ROOM;
     }
 
     btnCopy.onclick = function() {
@@ -439,7 +438,8 @@ html_studio = """
         btnStop.style.display = "inline-block";
         statsEl.innerHTML = '<span class="live">Transmitindo 60fps</span> · Aguardando amigos';
       } catch (err) {
-        statsEl.textContent = "Compartilhamento cancelado.";
+        var msg = (err && err.name) ? (err.name + ": " + err.message) : "Compartilhamento cancelado.";
+        statsEl.textContent = msg;
       }
     };
 
