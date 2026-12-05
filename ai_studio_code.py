@@ -84,16 +84,36 @@ with st.sidebar:
     )
 
     st.divider()
+    host_header = ""
+    proto_header = "https"
+    try:
+        host_header = (
+            st.context.headers.get("X-Forwarded-Host")
+            or st.context.headers.get("Host")
+            or ""
+        )
+        proto_header = st.context.headers.get("X-Forwarded-Proto", "https") or "https"
+    except Exception:
+        host_header = ""
+
+    is_public_host = bool(host_header) and not host_header.startswith(("127.0.0.1", "localhost"))
+    server_origin = f"{proto_header}://{host_header}" if is_public_host else ""
+    invite_display = (
+        f"{server_origin}/?sala={st.session_state.room_code}"
+        if server_origin
+        else f"?sala={st.session_state.room_code}"
+    )
+
     st.markdown("**Link de convite para amigos:**")
-    st.code(f"?sala={st.session_state.room_code}", language=None)
+    st.code(invite_display, language=None)
     st.caption(
-        "Copie a URL completa do navegador (com ?sala=CODIGO) e envie para seus amigos. "
-        "Quem abrir o link entra direto como convidado."
+        "Envie este link para seus amigos. Quem abrir entra direto como convidado."
     )
 
 role_flag = "host" if "Transmitir" in papel else "viewer"
 safe_room = st.session_state.room_code.replace('"', "")
 safe_name = seu_nome.replace('"', "").strip() or "Usuario"
+safe_origin = server_origin.replace('"', "")
 
 html_studio = """
 <!doctype html>
@@ -246,18 +266,41 @@ html_studio = """
     var prevBytes = 0;
     var prevTs = 0;
 
+    var SERVER_ORIGIN = "__SERVER_ORIGIN__";
+    var originUrl = "";
     try {
-      var cleanOrigin = window.location.origin;
-      inviteInput.value = cleanOrigin + "/?sala=" + ROOM;
-    } catch (e) {
-      inviteInput.value = "?sala=" + ROOM;
+      originUrl = new URL(window.parent.location.href).origin;
+    } catch (e) {}
+    if (!originUrl || originUrl === "null") {
+      try {
+        if (window.location.origin && window.location.origin !== "null") {
+          originUrl = window.location.origin;
+        }
+      } catch (e) {}
+    }
+    if (!originUrl || originUrl === "null") {
+      originUrl = SERVER_ORIGIN;
+    }
+    inviteInput.value = (originUrl ? originUrl + "/?sala=" : "?sala=") + ROOM;
+
+    function markCopied() {
+      btnCopy.textContent = "Copiado!";
+      setTimeout(function() { btnCopy.textContent = "Copiar link"; }, 1800);
     }
 
     btnCopy.onclick = function() {
-      navigator.clipboard.writeText(inviteInput.value).then(function() {
-        btnCopy.textContent = "Copiado!";
-        setTimeout(function() { btnCopy.textContent = "Copiar link"; }, 1800);
-      });
+      inviteInput.focus();
+      inviteInput.select();
+      inviteInput.setSelectionRange(0, 99999);
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(inviteInput.value).then(markCopied).catch(function() {
+          try { document.execCommand("copy"); } catch (e) {}
+          markCopied();
+        });
+      } else {
+        try { document.execCommand("copy"); } catch (e) {}
+        markCopied();
+      }
     };
 
     btnFullscreen.onclick = function() {
@@ -501,6 +544,7 @@ rendered = (
     .replace("__ROOM_CODE__", safe_room)
     .replace("__ROLE__", role_flag)
     .replace("__USER_NAME__", safe_name)
+    .replace("__SERVER_ORIGIN__", safe_origin)
 )
 
 components.html(rendered, height=640)
